@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flippy Bird</title>
+  <style>
+    body {
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(to bottom, #70c5ce, #ffffff);
+      font-family: Arial, sans-serif;
+      overflow: hidden;
+    }
+    canvas {
+      background: #70c5ce;
+      display: block;
+      margin: 20px auto;
+      border: 2px solid #000;
+      border-radius: 12px;
+    }
+    .menu {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-top: 20px;
+    }
+    .difficulty-option {
+      width: 200px;
+      padding: 10px;
+      margin: 5px;
+      border-radius: 8px;
+      color: white;
+      text-align: center;
+      cursor: pointer;
+      font-weight: bold;
+    }
+    .easy { background-color: #4caf50; }
+    .normal { background-color: #2196f3; }
+    .hard { background-color: #ff9800; }
+    .difficult { background-color: #f44336; }
+    .sound-toggle {
+      margin-top: 15px;
+      cursor: pointer;
+      font-size: 18px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Flippy Bird</h1>
+  <canvas id="gameCanvas" width="400" height="600"></canvas>
+  <div class="menu" id="menu">
+    <div class="difficulty-option easy" onclick="startGame('easy')">Easy</div>
+    <div class="difficulty-option normal" onclick="startGame('normal')">Normal</div>
+    <div class="difficulty-option hard" onclick="startGame('hard')">Hard</div>
+    <div class="difficulty-option difficult" onclick="startGame('difficult')">Difficult</div>
+    <div class="sound-toggle" onclick="toggleSound()">🔊 Bật/Tắt âm thanh</div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    let bird, pipes, score, highScore, gameInterval, pipeInterval, gameOver, difficulty;
+    let soundEnabled = true;
+
+    // Load sounds
+    let pointSound = new Audio("point.wav");
+    let milestoneSound = new Audio("milestone.wav");
+    let dieSound = new Audio("die.wav");
+    let recordSound = new Audio("record.wav");
+    let backgroundMusic = new Audio("background.wav");
+    backgroundMusic.loop = true;
+
+    const difficulties = {
+      easy: { pipeGap: 180, pipeSpeed: 2 },
+      normal: { pipeGap: 150, pipeSpeed: 2.5 },
+      hard: { pipeGap: 130, pipeSpeed: 3 },
+      difficult: { pipeGap: 110, pipeSpeed: 3.5 },
+    };
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      if (!soundEnabled) {
+        backgroundMusic.pause();
+      } else if (!gameOver) {
+        backgroundMusic.play();
+      }
+      document.querySelector(".sound-toggle").textContent = soundEnabled ? "🔊 Bật/Tắt âm thanh" : "🔇 Bật/Tắt âm thanh";
+    }
+
+    function startGame(level) {
+      difficulty = difficulties[level];
+      bird = { x: 50, y: 150, width: 30, height: 30, gravity: 0.6, lift: -10, velocity: 0 };
+      pipes = [];
+      score = 0;
+      highScore = localStorage.getItem("flippyHighScore") || 0;
+      gameOver = false;
+
+      document.getElementById("menu").style.display = "none";
+      document.addEventListener("keydown", control);
+      canvas.addEventListener("click", control);
+
+      clearInterval(gameInterval);
+      clearInterval(pipeInterval);
+      gameInterval = setInterval(update, 20);
+      pipeInterval = setInterval(addPipe, 1500);
+
+      if (soundEnabled) backgroundMusic.play();
+    }
+
+    function control(e) {
+      if (e.type === "click" || e.code === "Space") {
+        bird.velocity = bird.lift;
+      }
+    }
+
+    function addPipe() {
+      let top = Math.random() * (canvas.height / 2);
+      let gap = difficulty.pipeGap;
+      pipes.push({ x: canvas.width, y: top, width: 40, gap: gap });
+    }
+
+    function update() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Bird
+      bird.velocity += bird.gravity;
+      bird.y += bird.velocity;
+
+      // Draw bird with details
+      ctx.fillStyle = "yellow";
+      ctx.beginPath();
+      ctx.ellipse(bird.x, bird.y, bird.width/2, bird.height/2, 0, 0, 2 * Math.PI);
+      ctx.fill();
+
+      ctx.fillStyle = "white";
+      ctx.beginPath();
+      ctx.arc(bird.x + 8, bird.y - 5, 5, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.fillStyle = "black";
+      ctx.beginPath();
+      ctx.arc(bird.x + 8, bird.y - 5, 2, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.fillStyle = "orange";
+      ctx.beginPath();
+      ctx.moveTo(bird.x + 10, bird.y);
+      ctx.lineTo(bird.x + 20, bird.y + 3);
+      ctx.lineTo(bird.x + 10, bird.y + 6);
+      ctx.closePath();
+      ctx.fill();
+
+      // Pipes
+      for (let i = 0; i < pipes.length; i++) {
+        let p = pipes[i];
+        p.x -= difficulty.pipeSpeed;
+
+        ctx.fillStyle = "green";
+        ctx.fillRect(p.x, 0, p.width, p.y);
+        ctx.fillRect(p.x, p.y + p.gap, p.width, canvas.height);
+
+        if (p.x + p.width < bird.x && !p.passed) {
+          score++;
+          p.passed = true;
+          if (soundEnabled) pointSound.play();
+
+          if (score % 100 === 0 && soundEnabled) milestoneSound.play();
+
+          if (score > highScore) {
+            highScore = score;
+            localStorage.setItem("flippyHighScore", highScore);
+            if (soundEnabled) recordSound.play();
+          }
+        }
+
+        if (
+          bird.x < p.x + p.width &&
+          bird.x + bird.width > p.x &&
+          (bird.y < p.y || bird.y + bird.height > p.y + p.gap)
+        ) {
+          endGame();
+        }
+      }
+
+      if (bird.y + bird.height > canvas.height || bird.y < 0) {
+        endGame();
+      }
+
+      ctx.fillStyle = "#000";
+      ctx.font = "20px Arial";
+      ctx.fillText("Score: " + score, 10, 25);
+      ctx.fillText("High Score: " + highScore, 10, 50);
+    }
+
+    function endGame() {
+      clearInterval(gameInterval);
+      clearInterval(pipeInterval);
+      gameOver = true;
+      if (soundEnabled) dieSound.play();
+      backgroundMusic.pause();
+      backgroundMusic.currentTime = 0;
+      setTimeout(() => {
+        document.getElementById("menu").style.display = "flex";
+      }, 1000);
+    }
+  </script>
+</body>
+</html>
